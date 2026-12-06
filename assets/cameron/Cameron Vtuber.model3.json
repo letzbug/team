@@ -1,0 +1,30 @@
+{
+	"Version": 3,
+	"FileReferences": {
+		"Moc": "Cameron Vtuber.moc3",
+		"Textures": [
+			"Cameron Vtuber.4096/texture_00.png",
+			"Cameron Vtuber.4096/texture_01.png",
+			"Cameron Vtuber.4096/texture_02.png",
+			"Cameron Vtuber.4096/texture_03.png",
+			"Cameron Vtuber.4096/texture_04.png"
+		],
+		"Physics": "Cameron Vtuber.physics3.json",
+		"DisplayInfo": "Cameron Vtuber.cdi3.json"
+	},
+	"Groups": [
+		{
+			"Target": "Parameter",
+			"Name": "EyeBlink",
+			"Ids": [
+				"ParamEyeLOpen",
+				"ParamEyeROpen"
+			]
+		},
+		{
+			"Target": "Parameter",
+			"Name": "LipSync",
+			"Ids": []
+		}
+	]
+}

@@ -29,6 +29,7 @@ export class Services {
     if(this.source){try{this.source.stop();}catch{}this.source=null;}
     if(this.frame)cancelAnimationFrame(this.frame);this.frame=null;this.onState('mouth',{id:null,value:0});
   }
+  playback(id,active,approximate=false){this.onState('playback',{id,active,approximate});}
   async speak(p,text,isCurrent,{volume=1}={}){
     this.stopAudio();if(!isCurrent())return false;
     if(this.config.audioMode==='text')return false;
@@ -42,17 +43,19 @@ export class Services {
         const source=this.context.createBufferSource(),analyser=this.context.createAnalyser();analyser.fftSize=256;
         source.buffer=buffer;source.playbackRate.value=Number(this.config.rate)||1;source.connect(analyser);const gain=this.context.createGain();gain.gain.value=volume;analyser.connect(gain);gain.connect(this.context.destination);
         this.source=source;this.analyser=analyser;
-        const finish=value=>{if(this.source===source)this.source=null;if(this.frame)cancelAnimationFrame(this.frame);this.frame=null;this.cancelPlayback=null;this.onState('mouth',{id:p.id,value:0});resolve(value);};
+        const finish=value=>{if(this.source===source)this.source=null;if(this.frame)cancelAnimationFrame(this.frame);this.frame=null;this.cancelPlayback=null;this.onState('mouth',{id:p.id,value:0});this.playback(p.id,false);resolve(value);};
         this.cancelPlayback=()=>{source.onended=null;try{source.stop();}catch{}finish(false);};
         source.onended=()=>finish(isCurrent());
         const data=new Uint8Array(analyser.fftSize);
         const tick=()=>{if(this.source!==source)return;analyser.getByteTimeDomainData(data);const rms=Math.sqrt(data.reduce((a,v)=>a+((v-128)/128)**2,0)/data.length);this.onState('mouth',{id:p.id,value:Math.min(1,rms*5)});this.frame=requestAnimationFrame(tick);};
-        try{source.start();tick();}catch(e){this.cancelPlayback=null;reject(e);}
+        try{source.start();this.playback(p.id,true);tick();}catch(e){this.source=null;this.cancelPlayback=null;reject(e);}
       });
     }
     const url=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));const audio=new Audio(url);audio.playbackRate=Number(this.config.rate)||1;audio.volume=volume;this.audio=audio;
     return new Promise((resolve,reject)=>{
-      const cleanup=()=>{URL.revokeObjectURL(url);this.cancelPlayback=null;if(this.audio===audio)this.audio=null;};
+      let playing=false;
+      audio.onplaying=()=>{if(!playing){playing=true;this.playback(p.id,true,true);}};
+      const cleanup=()=>{URL.revokeObjectURL(url);this.cancelPlayback=null;if(this.audio===audio)this.audio=null;if(playing){playing=false;this.playback(p.id,false);}};
       this.cancelPlayback=()=>{audio.pause();cleanup();resolve(false);};
       audio.onended=()=>{cleanup();resolve(isCurrent());};audio.onerror=()=>{cleanup();reject(new Error('Audio konnte nicht abgespielt werden.'));};
       audio.play().catch(e=>{cleanup();reject(new Error('Audio vom Browser blockiert. Erneut auf Fortsetzen klicken. '+e.message));});
@@ -63,8 +66,13 @@ export class Services {
     return new Promise((resolve,reject)=>{
       const u=new SpeechSynthesisUtterance(text);u.volume=volume;u.lang={de:'de-DE',fr:'fr-FR',en:'en-GB'}[this.config.language];u.rate=Number(this.config.rate)||1;
       const voices=speechSynthesis.getVoices().filter(v=>v.lang.startsWith(this.config.language));if(voices.length)u.voice=voices[Math.max(0,['claude','grok','cameron','mistral','vibe'].indexOf(p.id))%voices.length];
-      this.cancelPlayback=()=>{speechSynthesis.cancel();this.cancelPlayback=null;resolve(false);};
-      u.onend=()=>{this.cancelPlayback=null;resolve(isCurrent());};u.onerror=e=>{this.cancelPlayback=null;reject(new Error(e.error));};speechSynthesis.speak(u);
+      let finished=false;
+      const finish=()=>{if(finished)return false;finished=true;this.cancelPlayback=null;this.playback(p.id,false);return true;};
+      u.onstart=()=>{if(!finished&&isCurrent())this.playback(p.id,true,true);};
+      this.cancelPlayback=()=>{if(finish()){speechSynthesis.cancel();resolve(false);}};
+      u.onend=()=>{if(finish())resolve(isCurrent());};
+      u.onerror=e=>{if(finish())reject(new Error(e.error));};
+      speechSynthesis.speak(u);
     });
   }
   setRate(value){this.config.rate=value;if(this.audio)this.audio.playbackRate=value;if(this.source)this.source.playbackRate.value=value;}

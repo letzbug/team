@@ -22,3 +22,29 @@ body{background:#03050c;overflow:hidden}main{height:100dvh;width:100vw;max-width
 /* Portrait devices have empty space above the unchanged, centred room. */
 @media(max-aspect-ratio:3/4){.remote-call{position:fixed;top:12px;right:12px;width:min(280px,80vw);height:min(120px,calc((100dvh - 100vw * 941 / 1672) / 2 - 24px));padding:8px;gap:0 10px}.call-heading{font-size:13px}#callStatus{font-size:10px}.remote-call button{font-size:11px}}
 @media(prefers-reduced-motion:reduce){.remote-call[data-state="calling"] .call-symbol{animation:none}}
+
+/* The model and foreground use the same coordinate system as scene.jpg. */
+.avatar[data-id="cameron"] {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  filter: none;
+}
+.avatar[data-id="cameron"] canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}
+.cameron-foreground {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: url("../assets/scene.jpg") center / 100% 100% no-repeat;
+  clip-path: polygon(34% 55.5%, 43.5% 54.6%, 43.12% 50.1%, 43.15% 49.55%,
+    43.35% 49.2%, 59.31% 49.2%, 59.57% 49.6%, 59.6% 50.2%, 59.22% 54.65%,
+    59.45% 59.5%, 68% 59.5%, 68% 100%, 34% 100%);
+}
+
