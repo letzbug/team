@@ -9,7 +9,14 @@ const coffeeParameters = [
   'ParamCoffeeX1', 'ParamCoffeeX2', 'ParamHandToCup', 'ParamCupToMouth', 'ParamCoffeeSip'
 ];
 const width = 1000;
-const height = width * 941 / 1672;
+const height = Math.round(width * 941 / 1672);
+const maxRenderWidth = 3840;
+
+function renderResolution(screenWidth) {
+  const idealWidth = screenWidth * (window.devicePixelRatio || 1) * 1.5;
+  const resolution = Math.ceil(idealWidth / width * 4) / 4;
+  return Math.max(1, Math.min(maxRenderWidth / width, resolution));
+}
 
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -45,8 +52,8 @@ export class CameronAvatar {
     await model.internalModel.motionManager.loadMotion('Coffee', 0);
     this.model = model;
     this.app = new PIXI.Application({
-      width, height: Math.round(height), backgroundAlpha: 0,
-      resolution: Math.min(devicePixelRatio || 1, 1.5)
+      width, height, backgroundAlpha: 0, antialias: true,
+      resolution: renderResolution(this.node.getBoundingClientRect().width)
     });
     const scale = 275 / model.height;
     model.scale.set(scale, scale * 0.87);
@@ -54,7 +61,24 @@ export class CameronAvatar {
     this.app.stage.addChild(model);
     model.internalModel.on('beforeModelUpdate', () => this.update(model.internalModel.coreModel));
     this.node.append(this.app.view);
+    this.resize = () => {
+      const renderer = this.app.renderer;
+      const resolution = renderResolution(this.node.getBoundingClientRect().width);
+      if (renderer.resolution === resolution) return;
+      renderer.resolution = resolution;
+      renderer.resize(width, height);
+    };
+    this.resizeObserver = new ResizeObserver(this.resize);
+    this.resizeObserver.observe(this.node);
+    window.addEventListener('resize', this.resize);
     this.node.dataset.live2d = 'ready';
+  }
+
+  destroy() {
+    this.resizeObserver?.disconnect();
+    if (this.resize) window.removeEventListener('resize', this.resize);
+    this.stopCoffee();
+    this.app?.destroy(true, {children: true});
   }
 
   phase(phase) {
