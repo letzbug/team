@@ -3,6 +3,7 @@ import {Services,PushToTalk} from './services.js';
 import {Avatars} from './avatars.js';
 import {CameronAvatar} from './cameron-avatar.js';
 import {defaultConfig} from './config.js';
+import {setupSources} from './sources.js';
 import {RemoteCallView} from './remote-call.js';
 const $=id=>document.getElementById(id);
 const config=defaultConfig();
@@ -20,6 +21,10 @@ const services=new Services(config,()=>token,(type,d)=>{
 });
 const meeting=new Meeting(services,config);meeting.config=config;
 new RemoteCallView(meeting);
+setupSources(meeting, async (query, signal) => {
+  if (!config.workerUrl || !token) throw new Error('Webrecherche ist noch nicht verbunden.');
+  return services.research(query, config.language, signal);
+});
 const labels={spoken:'vollständig vorgelesen',interrupted:'unterbrochen – vollständiger generierter Text',pending:'noch nicht vorgelesen','text-only':'nur Text','test-voice':'Gruppenwort mit einer Browser-Teststimme','audio-error':'Sprachausgabe fehlgeschlagen',text:'Text / Transkription'};
 const logNodes=new Map();
 const status=text=>{$('status').textContent=text;};

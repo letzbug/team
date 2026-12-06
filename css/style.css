@@ -48,3 +48,26 @@ body{background:#03050c;overflow:hidden}main{height:100dvh;width:100vw;max-width
     59.45% 59.5%, 68% 59.5%, 68% 100%, 34% 100%);
 }
 
+
+.source-panel .source-url { display: flex; gap: 8px; }
+.source-url button { flex-shrink: 0; }
+.source-panel textarea {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px;
+  background: #0b1123;
+  color: var(--ink);
+  border: 1px solid #3c4764;
+  border-radius: 8px;
+}
+#sourceList { padding-left: 1.4rem; }
+#sourceList li { margin: 8px 0; overflow-wrap: anywhere; }
+#sourceList pre {
+  max-height: 14rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 13px;
+}
+#sourceList a { display: inline-block; margin-top: 6px; color: #b9d9ff; }
