@@ -41,8 +41,11 @@ export class CameronAvatar {
   }
 
   phase(phase) {
-    this.thinking = phase === 'thinking' || phase === 'researching';
     if (phase === 'paused' || phase === 'complete') this.stopCoffee();
+  }
+
+  think(active) {
+    this.thinking = active;
   }
 
   speaking(active) {

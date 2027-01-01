@@ -1,8 +1,8 @@
 import {Meeting,MEMBERS,LENSES} from './engine.js';
 import {Services,PushToTalk} from './services.js?v=2';
 import {Avatars} from './avatars.js';
-import {CameronAvatar} from './cameron-avatar.js';
-import {MistralAvatar} from './mistral-avatar.js?v=3';
+import {CameronAvatar} from './cameron-avatar.js?v=4';
+import {MistralAvatar} from './mistral-avatar.js?v=4';
 import {defaultConfig} from './config.js';
 import {setupSources} from './sources.js';
 import {RemoteCallView} from './remote-call.js';
@@ -53,8 +53,28 @@ function updateButtons(){
 }
 
 for(const m of config.participants){const node=document.createElement('div');node.className='seat-state';node.dataset.id=m.id;node.dataset.speaking='false';node.style.setProperty('--x',m.x+'%');node.style.setProperty('--c',m.color);const hand=document.createElement('span');hand.className='hand';hand.hidden=true;hand.textContent='✋';const badge=document.createElement('span');badge.className='badge';badge.textContent=m.name;node.append(hand,badge);$('seatStates').append(node);}
+let thinkingPhase, thinkingTimer;
+function updateThinkingPose(phase) {
+  if (thinkingPhase === phase) return;
+  thinkingPhase = phase;
+  clearTimeout(thinkingTimer);
+  for (const avatar of Object.values(liveAvatars)) avatar.think(false);
+
+  const candidates = phase === 'thinking' ? Object.values(liveAvatars)
+    : phase === 'researching' ? [cameron] : [];
+  if (!candidates.length || Math.random() < 0.3) return;
+
+  const avatar = candidates[Math.floor(Math.random() * candidates.length)];
+  thinkingTimer = setTimeout(() => {
+    avatar.think(true);
+    thinkingTimer = setTimeout(() => avatar.think(false), 1600 + Math.random() * 1400);
+  }, 500 + Math.random() * 1000);
+}
 meeting.addEventListener('status',e=>{
-  const {phase,text}=e.detail;for(const avatar of Object.values(liveAvatars))avatar.phase(phase);$('status').classList.toggle('error',phase==='paused');status(text);
+  const {phase,text}=e.detail;
+  cameron.phase(phase);
+  updateThinkingPose(phase);
+  $('status').classList.toggle('error',phase==='paused');status(text);
   const simple={thinking:'Das Team denkt nach …',speaking:text,paused:'Pause',idle:'Wir hören zu.',routing:'Cameron hört zu …',researching:'Cameron recherchiert im Web …',listening:text,ready:'Deine Frage oder Ergänzung?',complete:'Das Ergebnis ist bereit.'};
   const message=simple[phase]||'Wir hören zu.';$('stageStatus').textContent=message;hint(message);updateButtons();
 });

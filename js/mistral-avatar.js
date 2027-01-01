@@ -29,8 +29,8 @@ export class MistralAvatar {
     this.unmount?.();
   }
 
-  phase(phase) {
-    this.thinking = phase === 'thinking';
+  think(active) {
+    this.thinking = active;
   }
 
   speaking(active) {
