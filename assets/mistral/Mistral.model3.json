@@ -1,0 +1,28 @@
+{
+	"Version": 3,
+	"FileReferences": {
+		"Moc": "Mistral.moc3",
+		"Textures": [
+			"Mistral.4096/texture_00.png",
+			"Mistral.4096/texture_01.png",
+			"Mistral.4096/texture_02.png"
+		],
+		"Physics": "Mistral.physics3.json",
+		"DisplayInfo": "Mistral.cdi3.json"
+	},
+	"Groups": [
+		{
+			"Target": "Parameter",
+			"Name": "EyeBlink",
+			"Ids": [
+				"ParamEyeLOpen",
+				"ParamEyeROpen"
+			]
+		},
+		{
+			"Target": "Parameter",
+			"Name": "LipSync",
+			"Ids": []
+		}
+	]
+}
