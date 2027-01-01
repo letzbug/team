@@ -2,6 +2,7 @@ import {Meeting,MEMBERS,LENSES} from './engine.js';
 import {Services,PushToTalk} from './services.js';
 import {Avatars} from './avatars.js';
 import {CameronAvatar} from './cameron-avatar.js';
+import {MistralAvatar} from './mistral-avatar.js';
 import {defaultConfig} from './config.js';
 import {setupSources} from './sources.js';
 import {RemoteCallView} from './remote-call.js';
@@ -10,14 +11,18 @@ const config=defaultConfig();
 let token='',health=null,healthKey='',connectionBusy=false;
 const avatars=new Avatars(config.participants);
 const cameron = new CameronAvatar(window.AtelierAvatars.mount('cameron'), () => config.coffeeMode);
-avatars.register('cameron', cameron);
-void cameron.load().catch(error => {
-  cameron.node.dataset.live2d = 'error';
-  console.warn(error);
-});
+const mistral = new MistralAvatar(window.AtelierAvatars.mount('mistral'));
+const liveAvatars = {cameron, mistral};
+for (const [id, avatar] of Object.entries(liveAvatars)) {
+  avatars.register(id, avatar);
+  void avatar.load().catch(error => {
+    avatar.node.dataset.live2d = 'error';
+    console.warn(error);
+  });
+}
 const services=new Services(config,()=>token,(type,d)=>{
   if(type==='mouth')avatars.mouth(d.id,d.value);
-  if(type==='playback')cameron.playback(d.id,d.active,d.approximate);
+  if(type==='playback')for(const avatar of Object.values(liveAvatars))avatar.playback(d.id,d.active,d.approximate);
 });
 const meeting=new Meeting(services,config);meeting.config=config;
 new RemoteCallView(meeting);
@@ -49,7 +54,7 @@ function updateButtons(){
 
 for(const m of config.participants){const node=document.createElement('div');node.className='seat-state';node.dataset.id=m.id;node.dataset.speaking='false';node.style.setProperty('--x',m.x+'%');node.style.setProperty('--c',m.color);const hand=document.createElement('span');hand.className='hand';hand.hidden=true;hand.textContent='✋';const badge=document.createElement('span');badge.className='badge';badge.textContent=m.name;node.append(hand,badge);$('seatStates').append(node);}
 meeting.addEventListener('status',e=>{
-  const {phase,text}=e.detail;cameron.phase(phase);$('status').classList.toggle('error',phase==='paused');status(text);
+  const {phase,text}=e.detail;for(const avatar of Object.values(liveAvatars))avatar.phase(phase);$('status').classList.toggle('error',phase==='paused');status(text);
   const simple={thinking:'Das Team denkt nach …',speaking:text,paused:'Pause',idle:'Wir hören zu.',routing:'Cameron hört zu …',researching:'Cameron recherchiert im Web …',listening:text,ready:'Deine Frage oder Ergänzung?',complete:'Das Ergebnis ist bereit.'};
   const message=simple[phase]||'Wir hören zu.';$('stageStatus').textContent=message;hint(message);updateButtons();
 });
@@ -60,6 +65,7 @@ meeting.addEventListener('call-error',e=>{$('talkHint').textContent=e.detail.mes
 meeting.addEventListener('usage',e=>$('calls').textContent=`${e.detail.calls} KI-Anfragen`);
 meeting.addEventListener('speaker',e=>{
   const ids=e.detail.ids||[e.detail.id].filter(Boolean),id=ids.length>1?'team':ids[0],p=config.participants.find(p=>p.id===id);
+  mistral.vibeSpeaking = ids.includes('vibe');
   $('stage').dataset.active=id||'';if(p){$('stage').style.setProperty('--sx',p.x+'%');$('stage').style.setProperty('--accent',p.color);}
   document.querySelectorAll('.seat-state').forEach(n=>n.dataset.speaking=String(ids.includes(n.dataset.id)));avatars.speaking(ids);if(!ids.length)$('subtitle').hidden=true;
 });
@@ -77,7 +83,7 @@ meeting.addEventListener('research',e=>{
   for(const source of r.sources){const li=document.createElement('li'),a=document.createElement('a');a.textContent=source.title+' — '+new URL(source.url).hostname;a.href=source.url;a.target='_blank';a.rel='noopener noreferrer';li.append(a);links.append(li);}
   item.append(heading,text,links);$('researchList').append(item);$('researchPanel').open=true;
 });
-meeting.addEventListener('reset',()=>{$('transcriptLog').replaceChildren();logNodes.clear();$('result').textContent='Noch kein Ergebnis erstellt.';$('resultPanel').open=false;$('researchList').replaceChildren();$('researchPanel').open=false;$('entryCount').textContent='0';$('calls').textContent='0 KI-Anfragen';$('roundLabel').textContent='Noch keine Gesprächsrunde';$('question').value='';$('subtitle').hidden=true;avatars.reset();cameron.reset();$('stage').dataset.listening='false';hint('Wir hören zu.');updateButtons();});
+meeting.addEventListener('reset',()=>{$('transcriptLog').replaceChildren();logNodes.clear();$('result').textContent='Noch kein Ergebnis erstellt.';$('resultPanel').open=false;$('researchList').replaceChildren();$('researchPanel').open=false;$('entryCount').textContent='0';$('calls').textContent='0 KI-Anfragen';$('roundLabel').textContent='Noch keine Gesprächsrunde';$('question').value='';$('subtitle').hidden=true;avatars.reset();for(const avatar of Object.values(liveAvatars))avatar.reset();$('stage').dataset.listening='false';hint('Wir hören zu.');updateButtons();});
 function currentHealthKey(){return config.workerUrl+'\n'+token;}
 async function checkConnection(){
   if(connectionBusy)return false;connectionBusy=true;const key=currentHealthKey();health=null;

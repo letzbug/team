@@ -1,33 +1,9 @@
-const libraries = [
-  'https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js',
-  'https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js',
-  'https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js'
-];
+import {loadLive2D, mountLive2D} from './live2d.js';
 
 const modelUrl = new URL('../assets/cameron/Cameron Vtuber.model3.json', import.meta.url);
 const coffeeParameters = [
   'ParamCoffeeX1', 'ParamCoffeeX2', 'ParamHandToCup', 'ParamCupToMouth', 'ParamCoffeeSip'
 ];
-const width = 1000;
-const height = Math.round(width * 941 / 1672);
-const maxRenderWidth = 3840;
-
-function renderResolution(screenWidth) {
-  const idealWidth = screenWidth * (window.devicePixelRatio || 1) * 1.5;
-  const resolution = Math.ceil(idealWidth / width * 4) / 4;
-  return Math.max(1, Math.min(maxRenderWidth / width, resolution));
-}
-
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = src;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error('Live2D konnte nicht geladen werden: ' + src));
-    document.head.append(script);
-  });
-}
-
 export class CameronAvatar {
   constructor(node, coffeeEnabled) {
     this.node = node;
@@ -37,7 +13,7 @@ export class CameronAvatar {
   }
 
   async load() {
-    for (const src of libraries) await loadScript(src);
+    await loadLive2D();
     const response = await fetch(modelUrl);
     if (!response.ok) throw new Error('Camerons Modelldatei fehlt.');
     const settings = await response.json();
@@ -51,34 +27,17 @@ export class CameronAvatar {
     });
     await model.internalModel.motionManager.loadMotion('Coffee', 0);
     this.model = model;
-    this.app = new PIXI.Application({
-      width, height, backgroundAlpha: 0, antialias: true,
-      resolution: renderResolution(this.node.getBoundingClientRect().width)
-    });
     const scale = 275 / model.height;
     model.scale.set(scale, scale * 0.87);
     model.position.set(505 - model.width * 0.5, 105);
-    this.app.stage.addChild(model);
     model.internalModel.on('beforeModelUpdate', () => this.update(model.internalModel.coreModel));
-    this.node.append(this.app.view);
-    this.resize = () => {
-      const renderer = this.app.renderer;
-      const resolution = renderResolution(this.node.getBoundingClientRect().width);
-      if (renderer.resolution === resolution) return;
-      renderer.resolution = resolution;
-      renderer.resize(width, height);
-    };
-    this.resizeObserver = new ResizeObserver(this.resize);
-    this.resizeObserver.observe(this.node);
-    window.addEventListener('resize', this.resize);
+    this.unmount = mountLive2D(this.node, model);
     this.node.dataset.live2d = 'ready';
   }
 
   destroy() {
-    this.resizeObserver?.disconnect();
-    if (this.resize) window.removeEventListener('resize', this.resize);
     this.stopCoffee();
-    this.app?.destroy(true, {children: true});
+    this.unmount?.();
   }
 
   phase(phase) {
