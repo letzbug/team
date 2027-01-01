@@ -1,8 +1,8 @@
 import {Meeting,MEMBERS,LENSES} from './engine.js';
-import {Services,PushToTalk} from './services.js';
+import {Services,PushToTalk} from './services.js?v=2';
 import {Avatars} from './avatars.js';
 import {CameronAvatar} from './cameron-avatar.js';
-import {MistralAvatar} from './mistral-avatar.js';
+import {MistralAvatar} from './mistral-avatar.js?v=2';
 import {defaultConfig} from './config.js';
 import {setupSources} from './sources.js';
 import {RemoteCallView} from './remote-call.js';
@@ -93,7 +93,10 @@ async function checkConnection(){
 async function ready({intro=false,microphone=false,routing=false}={}){
   if(intro&&config.audioMode!=='xai')return true;
   if(!config.workerUrl||!token){openAdmin();throw new Error('Bitte Worker-Adresse und persönliches Zugangstoken eintragen.');}
-  if(healthKey!==currentHealthKey()||!health){if(!await checkConnection())throw new Error('Worker-Verbindung nicht verfügbar.');}
+  if ((healthKey !== currentHealthKey() || !health) && !await checkConnection()) {
+    throw new Error(connectionBusy ? 'Worker-Verbindung wird noch geprüft. Bitte gleich erneut versuchen.'
+      : $('connectionStatus').textContent || 'Worker-Verbindung nicht verfügbar.');
+  }
   if(microphone){if(!health.voice?.stt)throw new Error('Der Worker benötigt die neue STT-Anbindung.');return true;}
   if(config.audioMode==='xai'&&!health.voice?.tts)throw new Error('Der Worker benötigt die neue xAI-Sprachanbindung.');
   if(intro)return true;
@@ -116,27 +119,57 @@ $('questionForm').addEventListener('submit',async e=>{
   catch(err){$('question').value=text;error(err);}updateButtons();
 });
 let recordingSpeaker=config.hostName;
+function showMicError(err) {
+  $('stage').dataset.listening = 'false';
+  $('ptt').setAttribute('aria-pressed', 'false');
+  $('micStatus').textContent = err.message;
+  error(err);
+  hint(err.message);
+  updateButtons();
+}
+
 const ptt=new PushToTalk(services,{
+  prepareTranscription: async () => {
+    await ready({microphone:true});
+  },
   onStart:()=>{recordingSpeaker=speakerName();$('stage').dataset.listening='true';meeting.stop('Mensch spricht – Team pausiert');$('ptt').setAttribute('aria-pressed','true');updateButtons();},
   onStatus:text=>{$('micStatus').textContent=text;hint(text);updateButtons();},
   onText:async text=>{
     $('question').value=[$('question').value.trim(),text].filter(Boolean).join('\n');
     $('micStatus').textContent='Sprache erkannt';$('stage').dataset.listening='false';$('ptt').setAttribute('aria-pressed','false');
-    if($('autoSend').checked){const value=$('question').value;try{await ready({routing:true});$('question').value='';// Do not keep the microphone busy through the entire multi-round meeting.
-      ptt.processing=false;void submitQuestion(value,recordingSpeaker).catch(e=>{$('question').value=value;error(e);}).finally(updateButtons);
-    }catch(e){error(e);}}else{openAdmin();$('micStatus').textContent='Text prüfen, dann ans Team senden.';hint('Text im Admin-Menü prüfen.');}
+    if($('autoSend').checked){const value=$('question').value;try{await ready({routing:true});$('question').value='';
+      void submitQuestion(value,recordingSpeaker).catch(e=>{$('question').value=value;showMicError(e);}).finally(updateButtons);
+    }catch(e){showMicError(e);}}else{openAdmin();$('micStatus').textContent='Text prüfen, dann ans Team senden.';hint('Text im Admin-Menü prüfen.');}
     updateButtons();
   },
-  onError:e=>{$('stage').dataset.listening='false';$('ptt').setAttribute('aria-pressed','false');$('micStatus').textContent=e.message;error(e);updateButtons();}
+  onError:showMicError
 });
 let pttWanted=false;
-async function beginPTT(){if(pttWanted||ptt.processing||ptt.starting)return;pttWanted=true;services.unlock();meeting.stop('Push-to-Talk – Team pausiert');try{await ready({microphone:true});if(pttWanted)await ptt.start();}catch(e){error(e);pttWanted=false;}}
+function beginPTT() {
+  if (pttWanted || ptt.processing || ptt.starting || ptt.recorder) return;
+  if (!config.workerUrl || !token) {
+    openAdmin();
+    showMicError(new Error('Bitte Worker-Adresse und persönliches Zugangstoken eintragen.'));
+    return;
+  }
+  pttWanted = true;
+  services.unlock();
+  void ptt.start();
+}
 function endPTT(){pttWanted=false;ptt.release();$('stage').dataset.listening='false';$('ptt').setAttribute('aria-pressed','false');updateButtons();}
 $('ptt').addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();$('ptt').setPointerCapture(e.pointerId);void beginPTT();});
 $('ptt').addEventListener('pointerup',endPTT);$('ptt').addEventListener('pointercancel',endPTT);$('ptt').addEventListener('lostpointercapture',endPTT);
-function editing(e){return !!e.target.closest('input,textarea,select,[contenteditable=true]')||!!document.querySelector('dialog[open]');}
-document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.altKey&&e.code==='KeyA'){e.preventDefault();if($('settingsDialog').open)closeAdmin();else openAdmin();return;}if(e.code==='Space'&&!editing(e)&&!e.altKey&&!e.ctrlKey&&!e.metaKey){e.preventDefault();if(!e.repeat)void beginPTT();}if(e.key==='Escape'&&!document.querySelector('dialog[open]')){pttWanted=false;ptt.cancel();meeting.stop('Pausiert');}});
-document.addEventListener('keyup',e=>{if(e.code==='Space'&&pttWanted){e.preventDefault();endPTT();}});
+function spaceKey(event) {
+  return event.code === 'Space' || event.key === ' ';
+}
+function editing(event) {
+  if (document.querySelector('dialog[open]')) return true;
+  const target = event.target;
+  return target instanceof Element && !target.closest('dialog:not([open])') &&
+    !!target.closest('input,textarea,select,[contenteditable=true]');
+}
+document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.altKey&&e.code==='KeyA'){e.preventDefault();if($('settingsDialog').open)closeAdmin();else openAdmin();return;}if(spaceKey(e)&&!editing(e)&&!e.altKey&&!e.ctrlKey&&!e.metaKey){e.preventDefault();if(!e.repeat)beginPTT();}if(e.key==='Escape'&&!document.querySelector('dialog[open]')){pttWanted=false;ptt.cancel();meeting.stop('Pausiert');}});
+document.addEventListener('keyup',e=>{if(spaceKey(e)&&pttWanted){e.preventDefault();endPTT();}});
 window.addEventListener('blur',endPTT);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)endPTT();});
 window.addEventListener('beforeunload',e=>{ptt.cancel();services.stopAudio();if(meeting.entries.length){e.preventDefault();e.returnValue='';}});

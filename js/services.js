@@ -14,7 +14,14 @@ export class Services {
   async voices(){return (await this.request('/v1/voices',{method:'GET'})).json();}
   async ask(p,prompt,signal,{purpose='dialogue'}={}){return (await this.request('/v1/chat',{signal,body:{provider:p.provider,model:p.model,prompt,maxTokens:2200,responseMode:this.config.responseMode||'live',purpose}})).json();}
   async research(query,language,signal){const provider=this.config.researchProvider||'openai';if(provider==='openai'&&this.healthInfo&&!this.healthInfo.research?.providers?.includes('openai'))throw new Error('OpenAI-Websuche benötigt Worker 2.6 mit freigegebenem OpenAI-Suchmodell.');try{return (await this.request('/v1/research',{signal,body:{query,language,provider}})).json();}catch(e){if(e.message==='Nicht gefunden.'||e.message==='HTTP 404')throw new Error('Webrecherche benötigt Worker 2.5. Bitte den Cloudflare-Code aktualisieren.');throw e;}}
-  async transcribe(blob,signal){const data=new FormData();const ext=blob.type.includes('mp4')?'m4a':blob.type.includes('ogg')?'ogg':'webm';data.append('file',blob,`question.${ext}`);if(this.config.autoLanguage!==false&&this.healthInfo&&!this.healthInfo.voice?.autoLanguage)throw new Error('Automatische Sprachwahl benötigt Worker 2.9. Bitte Worker aktualisieren oder automatische Sprachwahl im Admin ausschalten.');data.append('language',this.config.autoLanguage!==false?'auto':this.config.language);return (await this.request('/v1/stt',{signal,body:data})).json();}
+  async transcribe(blob,signal){
+    const data = new FormData();
+    const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('ogg') ? 'ogg' : 'webm';
+    data.append('file', blob, 'question.' + ext);
+    const autoLanguage = this.config.autoLanguage !== false && this.healthInfo?.voice?.autoLanguage === true;
+    data.append('language', autoLanguage ? 'auto' : this.config.language);
+    return (await this.request('/v1/stt', {signal, body:data})).json();
+  }
   unlock(){
     // Must run from a user gesture. Web Audio is also the later avatar mouth-envelope source.
     try{if(!this.context)this.context=new AudioContext();void this.context.resume();}catch{/* HTML audio remains available */}
@@ -78,9 +85,17 @@ export class Services {
   setRate(value){this.config.rate=value;if(this.audio)this.audio.playbackRate=value;if(this.source)this.source.playbackRate.value=value;}
 }
 export class PushToTalk {
-  constructor(services,{onStart,onText,onStatus,onError}){Object.assign(this,{services,onStart,onText,onStatus,onError});this.held=false;this.starting=false;this.processing=false;this.recorder=null;this.stream=null;this.generation=0;}
+  constructor(services, {onStart, onText, onStatus, onError, prepareTranscription}) {
+    Object.assign(this, {services, onStart, onText, onStatus, onError, prepareTranscription});
+    this.held = false;
+    this.starting = false;
+    this.processing = false;
+    this.recorder = null;
+    this.stream = null;
+    this.generation = 0;
+  }
   async start(){
-    if(this.held||this.starting||this.processing)return;this.held=true;this.starting=true;const gen=this.generation;
+    if(this.held||this.starting||this.processing||this.recorder)return;this.held=true;this.starting=true;const gen=++this.generation;
     this.onStart();this.onStatus('Mikrofon wird geöffnet …');
     try{
       if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error('Mikrofon benötigt HTTPS oder localhost und einen aktuellen Browser. Texteingabe bleibt möglich.');
@@ -91,16 +106,47 @@ export class PushToTalk {
       rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
       rec.onerror=()=>{this.onError(new Error('Mikrofonaufnahme fehlgeschlagen.'));this.cancel();};
       rec.onstop=async()=>{
-        clearTimeout(this.timer);stream.getTracks().forEach(t=>t.stop());if(this.stream===stream)this.stream=null;this.recorder=null;
+        stream.getTracks().forEach(t=>t.stop());
         if(gen!==this.generation)return;
+        clearTimeout(this.timer);this.stream=null;this.recorder=null;
         const blob=new Blob(chunks,{type:rec.mimeType});chunks.length=0;
         if(blob.size<200){this.onStatus('Keine Aufnahme erkannt.');return;}
         this.processing=true;this.ctrl=new AbortController();this.onStatus('Sprache wird erkannt …');
-        try{const r=await this.services.transcribe(blob,this.ctrl.signal);if(gen!==this.generation)return;const text=String(r.text||'').trim();if(!text)throw new Error('Keine Sprache erkannt. Bitte erneut sprechen.');await this.onText(text);}
-        catch(e){if(gen===this.generation)this.onError(e);}finally{if(gen===this.generation){this.processing=false;this.ctrl=null;}}
+        let failure, text;
+        try {
+          await this.prepareTranscription?.();
+          if (gen !== this.generation) return;
+          const result = await this.services.transcribe(blob, this.ctrl.signal);
+          if (gen !== this.generation) return;
+          text = String(result.text || '').trim();
+          if (!text) throw new Error('Keine Sprache erkannt. Bitte erneut sprechen.');
+        } catch (error) {
+          failure = error;
+        } finally {
+          if (gen === this.generation) {
+            this.processing = false;
+            this.ctrl = null;
+          }
+        }
+        if (gen !== this.generation) return;
+        if (failure) this.onError(failure);
+        else await this.onText(text);
       };
       rec.start();this.onStatus('Aufnahme läuft – zum Senden loslassen');this.timer=setTimeout(()=>this.release(),60000);
-    }catch(e){if(gen===this.generation){this.held=false;this.onError(e);}}finally{this.starting=false;}
+    } catch (error) {
+      if (gen === this.generation) {
+        this.cancel();
+        if (error.name === 'NotAllowedError') {
+          this.onError(new Error('Mikrofonzugriff blockiert. Bitte in den Website-Berechtigungen erlauben.'));
+        } else if (error.name === 'NotFoundError') {
+          this.onError(new Error('Kein Mikrofon gefunden. Bitte den Audioeingang prüfen.'));
+        } else {
+          this.onError(error);
+        }
+      }
+    } finally {
+      this.starting = false;
+    }
   }
   release(){this.held=false;if(this.recorder?.state==='recording')this.recorder.stop();}
   cancel(){this.generation++;this.held=false;this.processing=false;clearTimeout(this.timer);this.ctrl?.abort();this.ctrl=null;if(this.recorder?.state==='recording')this.recorder.stop();this.stream?.getTracks().forEach(t=>t.stop());this.stream=null;this.recorder=null;}

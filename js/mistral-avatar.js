@@ -15,7 +15,7 @@ export class MistralAvatar {
       autoInteract: false, idleMotionGroup: 'Disabled'
     });
     model.scale.set(210 / model.height);
-    model.position.set(739 - model.width / 2, 105);
+    model.position.set(745 - model.width / 2, 117);
     const core = model.internalModel.coreModel;
     model.internalModel.on('beforeModelUpdate', () => this.update(core));
     this.unmount = mountLive2D(this.node, model);
