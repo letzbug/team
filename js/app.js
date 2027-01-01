@@ -2,7 +2,7 @@ import {Meeting,MEMBERS,LENSES} from './engine.js';
 import {Services,PushToTalk} from './services.js?v=2';
 import {Avatars} from './avatars.js';
 import {CameronAvatar} from './cameron-avatar.js';
-import {MistralAvatar} from './mistral-avatar.js?v=2';
+import {MistralAvatar} from './mistral-avatar.js?v=3';
 import {defaultConfig} from './config.js';
 import {setupSources} from './sources.js';
 import {RemoteCallView} from './remote-call.js';

@@ -14,8 +14,11 @@ export class MistralAvatar {
     const model = await PIXI.live2d.Live2DModel.from(modelUrl.href, {
       autoInteract: false, idleMotionGroup: 'Disabled'
     });
-    model.scale.set(210 / model.height);
-    model.position.set(745 - model.width / 2, 117);
+    const seatCenter = 731;
+    const seatBottom = 327;
+    const modelHeight = 226;
+    model.scale.set(modelHeight / model.height);
+    model.position.set(seatCenter - model.width / 2, seatBottom - modelHeight);
     const core = model.internalModel.coreModel;
     model.internalModel.on('beforeModelUpdate', () => this.update(core));
     this.unmount = mountLive2D(this.node, model);
